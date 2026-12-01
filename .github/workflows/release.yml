@@ -1,0 +1,115 @@
+name: Release
+run-name: ${{ github.ref_type == 'tag' && 'Publish' || 'Preview' }} ${{ github.ref_name }}
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    uses: ./.github/workflows/check.yml
+
+  build:
+    name: Build ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, target: x86_64-unknown-linux-gnu}
+          - {os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu}
+          - {os: macos-15-intel, target: x86_64-apple-darwin}
+          - {os: macos-15, target: aarch64-apple-darwin}
+    env:
+      TARGET: ${{ matrix.target }}
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Package and exercise the native CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          manifest=plugins/dev-harness/Cargo.toml
+          version=$(cargo metadata --locked --no-deps --format-version 1 --manifest-path "$manifest" | jq -er '.packages[0].version')
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "::error::Expected tag v$version, got $GITHUB_REF_NAME"
+            exit 1
+          fi
+          cargo build --release --locked --target "$TARGET" --manifest-path "$manifest"
+          mkdir -p stage assets unpacked
+          cp "target/$TARGET/release/dev-harness" LICENSE stage/
+          archive="assets/dev-harness-v$version-$TARGET.tar.gz"
+          tar -czf "$archive" -C stage dev-harness LICENSE
+          tar -xzf "$archive" -C unpacked
+          test "$(unpacked/dev-harness --version)" = "dev-harness $version"
+          git init -q "$RUNNER_TEMP/project"
+          unpacked/dev-harness --repo "$RUNNER_TEMP/project" init --language en
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cli-${{ matrix.target }}
+          path: assets/*.tar.gz
+          if-no-files-found: error
+
+  bundle:
+    name: Verify release assets
+    needs: [check, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: cli-*
+          path: assets
+          merge-multiple: true
+      - working-directory: assets
+        run: |
+          sha256sum -- *.tar.gz > SHA256SUMS
+          sha256sum --check SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-assets
+          path: assets/
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub Release
+    if: github.ref_type == 'tag'
+    needs: bundle
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-assets
+          path: assets
+      - name: Publish verified assets and preserve draft notes
+        working-directory: assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          sha256sum --check SHA256SUMS
+          test "$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)" = "$GITHUB_SHA"
+          if gh release view "$tag" --json isDraft > "$RUNNER_TEMP/release.json"; then
+            if ! jq -e '.isDraft' "$RUNNER_TEMP/release.json" > /dev/null; then
+              echo "::error::Release $tag has already been published"
+              exit 1
+            fi
+          else
+            gh release create "$tag" --verify-tag --draft --generate-notes --title "$tag"
+          fi
+          gh release upload "$tag" ./*.tar.gz SHA256SUMS --clobber
+          gh release edit "$tag" --draft=false

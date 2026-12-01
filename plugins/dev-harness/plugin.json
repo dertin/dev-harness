@@ -1,0 +1,20 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "dev-harness",
+  "license": "MIT",
+  "author": {"name": "dertin"},
+  "version": "0.1.0",
+  "description": "Coach contributors from an issue to a reviewable pull request using their own assistant, evidence, and explanations.",
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Dev Harness",
+        "shortDescription": "Mentorship from issue to PR",
+        "longDescription": "Learn a codebase, plan and verify a change, explain the final diff, and understand review feedback with a local contribution workflow.",
+        "category": "Developer Tools",
+        "capabilities": ["Interactive"],
+        "defaultPrompt": "Use Dev Harness to help me understand and solve an issue in this repository."
+      }
+    }
+  }
+}

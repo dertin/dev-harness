@@ -1,0 +1,11 @@
+{
+  "name": "dev-harness",
+  "owner": { "name": "dertin" },
+  "plugins": [
+    {
+      "name": "dev-harness",
+      "source": "./plugins/dev-harness",
+      "description": "An agent-guided workflow for understanding, testing, and explaining a code change."
+    }
+  ]
+}

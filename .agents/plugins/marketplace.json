@@ -1,0 +1,12 @@
+{
+  "name": "dev-harness",
+  "interface": {"displayName": "Dev Harness"},
+  "plugins": [
+    {
+      "name": "dev-harness",
+      "source": "./plugins/dev-harness",
+      "policy": {"installation": "AVAILABLE", "authentication": "ON_INSTALL"},
+      "category": "Developer Tools"
+    }
+  ]
+}

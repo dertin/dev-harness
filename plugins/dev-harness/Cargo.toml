@@ -1,0 +1,22 @@
+[package]
+name = "dev-harness"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+publish = false
+license = "MIT"
+repository = "https://github.com/dertin/dev-harness"
+include = ["Cargo.toml", "Cargo.lock", "LICENSE", "src/*.rs"]
+description = "Local workflow and evidence for contributor-led pull requests"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+rusqlite = { version = "0.43", default-features = false, features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+unicode-normalization = "0.1"
+unicode-casefold = "0.2"
+url = "2"
+ctrlc = "3"
+tempfile = "3"

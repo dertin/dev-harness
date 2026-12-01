@@ -1,0 +1,7 @@
+{
+  "name": "dev-harness",
+  "license": "MIT",
+  "author": {"name": "dertin"},
+  "version": "0.1.0",
+  "description": "Coach contributors from an issue to a reviewable pull request using their own assistant, evidence, and explanations."
+}

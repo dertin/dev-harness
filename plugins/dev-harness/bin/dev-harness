@@ -1,0 +1,39 @@
+#!/bin/sh
+# Agent plugins can expose their own bin directory on PATH.
+set -eu
+version=0.1.0
+remaining=$PATH:
+while [ -n "$remaining" ]; do
+    directory=${remaining%%:*}
+    remaining=${remaining#*:}
+    case $directory in /*) ;; *) continue ;; esac
+    candidate=$directory/dev-harness
+    [ -f "$candidate" ] && [ -x "$candidate" ] || continue
+    # A client can put several copies of the plugin launcher on PATH.
+    if [ "$candidate" -ef "$0" ] || cmp -s "$candidate" "$0"; then
+        continue
+    fi
+    if [ -z "${DEV_HARNESS_LAUNCHING:-}" ] &&
+       [ "$(DEV_HARNESS_LAUNCHING=1 "$candidate" --version 2>/dev/null || :)" = "dev-harness $version" ]; then
+        DEV_HARNESS_LAUNCHING=1 exec "$candidate" "$@"
+    fi
+done
+
+script=$0
+while [ -L "$script" ]; do
+    link=$(readlink "$script")
+    case $link in
+        /*) script=$link ;;
+        *) script=$(dirname "$script")/$link ;;
+    esac
+done
+plugin=$(CDPATH= cd "$(dirname "$script")/.." && pwd)
+if ! command -v cargo >/dev/null; then
+    echo 'dev-harness: install the Rust CLI on PATH or install a Rust toolchain to build the bundled source.' >&2
+    exit 1
+fi
+target=${XDG_CACHE_HOME:-"$HOME/.cache"}/dev-harness/$version/build
+# Build in the plugin directory so the target project's Cargo configuration
+# cannot override the compiler or linker used to build the harness.
+(cd "$plugin" && cargo build --quiet --locked --release --target-dir "$target")
+exec "$target/release/dev-harness" "$@"
